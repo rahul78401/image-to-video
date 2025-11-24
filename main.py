@@ -36,17 +36,30 @@ async def generate_video(image: UploadFile = File(...)):
     # Resize image to fit 9:16 ratio while maintaining aspect
     clip = clip.resize(height=video_height)
     
+    # Get frame width after resize
+    frame_width = clip.w
+    
+    # Calculate usable panning range (only show full width portions)
+    max_pan = max(0, frame_width - video_width)
+    
     # Apply left-to-right panning
     def pan_effect(get_frame, t):
         frame = get_frame(t)
-        frame_width = frame.shape[1]
         
         # Calculate pan position (left to right across the image)
-        max_pan = max(0, frame_width - video_width)
+        # This ensures we only show the middle usable portion
         pan_position = int((t / clip.duration) * max_pan)
         
-        # Crop frame from left to right
-        cropped = frame[:, pan_position:pan_position + video_width]
+        # Crop frame from left to right, ensuring we stay within bounds
+        end_position = min(pan_position + video_width, frame.shape[1])
+        start_position = max(0, end_position - video_width)
+        
+        cropped = frame[:, start_position:end_position]
+        
+        # Pad if needed to maintain video_width
+        if cropped.shape[1] < video_width:
+            padding = video_width - cropped.shape[1]
+            cropped = np.pad(cropped, ((0, 0), (0, padding), (0, 0)), mode='edge')
         
         return cropped
     
